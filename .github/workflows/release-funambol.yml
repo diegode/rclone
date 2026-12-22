@@ -11,7 +11,7 @@ permissions:
 jobs:
   release:
     if: github.repository == 'diegode/rclone' && !github.event.deleted
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
@@ -37,20 +37,17 @@ jobs:
           go-version: '~1.26.11'
           check-latest: true
 
-      - name: Build and verify the Apple Silicon binary
+      - name: Cross-compile for Apple Silicon
         env:
           GOOS: darwin
           GOARCH: arm64
           CGO_ENABLED: '0'
-          RCLONE_CONFIG: /dev/null
         run: |
           binary="$RUNNER_TEMP/rclone"
           go build -mod=readonly -trimpath \
             -ldflags "-s -w -X github.com/rclone/rclone/fs.Version=$GITHUB_REF_NAME" \
             -o "$binary" .
-          "$binary" version
-          "$binary" help backend funambol >/dev/null
-          "$binary" nfsmount --help >/dev/null
+          file "$binary" | grep -E 'Mach-O .*arm64'
 
       - name: Package the binary and publish the prerelease
         env:
@@ -58,7 +55,7 @@ jobs:
         run: |
           archive="rclone-$GITHUB_REF_NAME-osx-arm64.zip"
           zip -j "$archive" "$RUNNER_TEMP/rclone" COPYING
-          shasum -a 256 "$archive" > "$archive.sha256"
+          sha256sum "$archive" > "$archive.sha256"
           gh release create "$GITHUB_REF_NAME" "$archive" "$archive.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
             --title "Rclone $GITHUB_REF_NAME for Apple Silicon" \
